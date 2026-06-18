@@ -1,0 +1,185 @@
+#include "../../include/render/Hud.h"
+using namespace std;
+
+Hud::Hud(int w, int h)
+{
+    screen_x = w;
+    screen_y = h;
+    font_ptr = nullptr;
+    // load heart animation sheet
+    heart_texture_ptr = new Texture();
+    heart_texture_ptr->loadFromFile("resources/ui/heart.png");
+    heart_sprite.setTexture(*heart_texture_ptr);
+    heart_sprite.setScale(3.0f, 3.0f);
+    current_lives = 0;
+
+    // init all heart states to full
+    for (int i = 0; i < 10; ++i)
+    {
+        heart_states[i].current_frame = 1; // index 1 is full
+        heart_states[i].timer = 0.0f;
+        heart_states[i].is_animating = false;
+    }
+}
+
+Hud::~Hud()
+{
+    // cleanup hud resources
+    if (font_ptr != nullptr) delete font_ptr;
+    if (heart_texture_ptr != nullptr) delete heart_texture_ptr;
+}
+
+void Hud::setup_text(Text& text, int size, Color color, float x, float y)
+{
+    text.setFont(*font_ptr);
+    text.setCharacterSize(size);
+    text.setFillColor(color);
+    text.setPosition(x, y);
+}
+
+bool Hud::load_font(const char* file_path)
+{
+    //  cleanup previous font if already loaded to prevent memory leaks
+    if (font_ptr != nullptr)
+    {
+        delete font_ptr;
+    }
+
+    //  allocate new font object for the hud
+    font_ptr = new Font();
+
+    //  attempt to load font from the provided file path
+    if (font_ptr->loadFromFile(file_path))
+    {
+        //  configure text elements and link them to the new font
+        setup_text(info_text, 16, Color::White, 10.0f, 10.0f);
+        setup_text(score_text, 16, Color::Yellow, 10.0f, 30.0f);
+        setup_text(debug_text, 14, Color::Green, 10.0f, 50.0f);
+        setup_text(arms_text, 20, Color::Red, (float)screen_x / 2.0f - 50.0f, 10.0f);
+        setup_text(bombs_text, 20, Color::Yellow, (float)screen_x / 2.0f - 50.0f, 40.0f);
+
+        return true;
+    }
+    else
+    {
+        //  even on failure, link text to the new (empty) font to avoid dangling pointers
+        info_text.setFont(*font_ptr);
+        score_text.setFont(*font_ptr);
+        return false;
+    }
+}
+
+void Hud::update(float delta_time)
+{
+    // process heart animations
+    for (int i = 0; i < 10; ++i)
+    {
+        if (heart_states[i].is_animating)
+        {
+            heart_states[i].timer += delta_time;
+            if (heart_states[i].timer >= 0.1f)
+            {
+                heart_states[i].timer = 0.0f;
+                // sequence 1,2,3,4,0
+                if (heart_states[i].current_frame == 1) heart_states[i].current_frame = 2;
+                else if (heart_states[i].current_frame == 2) heart_states[i].current_frame = 3;
+                else if (heart_states[i].current_frame == 3) heart_states[i].current_frame = 4;
+                else if (heart_states[i].current_frame == 4) 
+                {
+                    heart_states[i].current_frame = 0;
+                    heart_states[i].is_animating = false;
+                }
+            }
+        }
+}
+}
+
+void Hud::update_info(float pos_x, float pos_y, bool is_alive, int lives, int weapon_type, int bombs) 
+{
+    if (font_ptr == nullptr)
+    {
+        return;
+    }
+
+    //  trigger heart loss animation
+    if (lives < current_lives && lives >= 0 && lives < 10)
+    {
+        heart_states[lives].is_animating = true;
+        heart_states[lives].timer = 0.0f;
+    }
+    //  reset hearts if lives restored
+    else if (lives > current_lives)
+    {
+        for (int i = 0; i < lives; ++i)
+        {
+            heart_states[i].current_frame = 1;
+            heart_states[i].is_animating = false;
+        }
+    }
+
+    current_lives = lives;
+    //  update position display with capital case labels
+    info_text.setString("X: " + to_string((int)pos_x) + "  Y: " + to_string((int)pos_y));
+
+    // Weapon name mapping
+    string weapon_name = "PISTOL";
+    if (weapon_type == 1) weapon_name = "H.M.G.";
+    else if (weapon_type == 2) weapon_name = "R.LAUNCHER";
+    else if (weapon_type == 3) weapon_name = "FLAMETHROWER";
+    else if (weapon_type == 4) weapon_name = "LASER";
+
+    arms_text.setString("ARMS: " + weapon_name);
+    bombs_text.setString("BOMBS: " + to_string(bombs));
+
+    // Center align
+    // Use project-local MyRect instead of SFML FloatRect (FloatRect is disallowed)
+    {
+        auto ab = arms_text.getLocalBounds();
+        MyRect arms_bounds(ab.left, ab.top, ab.width, ab.height);
+        arms_text.setPosition((float)screen_x / 2.0f - arms_bounds.width / 2.0f, 10.0f);
+    }
+    {
+        auto bb = bombs_text.getLocalBounds();
+        MyRect bombs_bounds(bb.left, bb.top, bb.width, bb.height);
+        bombs_text.setPosition((float)screen_x / 2.0f - bombs_bounds.width / 2.0f, 40.0f);
+    }
+}
+
+void Hud::update_score(int current_score)
+{
+    if (font_ptr == nullptr) return;
+    //  update score display with capital case label
+    score_text.setString("S C O R E: " + to_string(current_score));
+}
+
+void Hud::set_debug_text(const char* text)
+{
+    if (font_ptr == nullptr) return;
+    //  update diagnostic text element with provided string
+    debug_text.setString(text);
+}
+
+void Hud::draw(RenderWindow& window)
+{
+    if (font_ptr != nullptr)
+    {
+        window.draw(info_text);
+        window.draw(score_text);
+        window.draw(debug_text);
+        window.draw(arms_text);
+        window.draw(bombs_text);
+    }
+
+    // draw heart icons
+        for (int i = 0; i < 10; ++i)
+        {
+            // draw if life exists or still animating/dead
+            if (i < current_lives || heart_states[i].is_animating || (i == current_lives && heart_states[i].current_frame == 0))
+            {
+                heart_sprite.setTextureRect(IntRect(heart_states[i].current_frame * 16, 0, 16, 16));
+                heart_sprite.setPosition((float)screen_x - 60.0f - ((float)i * 50.0f), 10.0f);
+                window.draw(heart_sprite);
+            }
+        }
+    }
+

@@ -1,0 +1,27 @@
+# Visual Studio
+.vs/
+*.vcxproj.user
+
+# Build outputs
+Debug/
+Release/
+x64/
+x86/
+oopProject/
+
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.idb
+*.tlog
+*.log
+
+
+# Assets (external storage)
+resources/
+files/
+
+# OS junk
+.DS_Store
+Thumbs.db
